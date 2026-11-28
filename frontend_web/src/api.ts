@@ -63,6 +63,17 @@ export async function warmUpBackend(
   }
 }
 
+export interface ModelCatalog {
+  default: string;
+  models: { id: string; label: string }[];
+}
+
+export async function getModels(config: RuntimeConfig): Promise<ModelCatalog> {
+  const response = await authenticatedFetch(config, "/api/models");
+  if (!response.ok) throw new Error("Unable to load chat models");
+  return response.json();
+}
+
 /** Shows and asset types a search can be limited to. */
 export async function getFilterOptions(config: RuntimeConfig): Promise<FilterOptions> {
   const response = await authenticatedFetch(config, "/api/filters");
@@ -92,6 +103,10 @@ export async function streamChat(
 ): Promise<void> {
   const body = JSON.stringify(payload);
   const response = await authenticatedFetch(config, "/api/chat", { method: "POST", body, signal });
+  if (response.status === 429 || response.status === 503) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(typeof error.detail === "string" ? error.detail : "Chat is temporarily unavailable.");
+  }
   if (!response.ok || !response.body) throw new Error(`Chat request failed (${response.status})`);
   await readEventStream(response, onEvent);
 }

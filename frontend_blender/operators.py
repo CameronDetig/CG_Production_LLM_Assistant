@@ -14,6 +14,7 @@ import urllib.request
 from bpy.props import StringProperty, BoolProperty
 from bpy.types import Operator
 
+from .properties import set_model_catalog
 from .api_client import get_api_client, reset_api_client, APIClient
 from .utils import (
     image_to_base64, format_chat_response, format_progress, get_temp_image_path,
@@ -518,7 +519,12 @@ class CG_OT_WarmUp(Operator):
             except queue.Empty:
                 break
             changed = True
-            if kind == 'event':
+            if kind == 'models':
+                selected = props.chat_model
+                set_model_catalog(payload)
+                ids = {item['id'] for item in payload['models']}
+                props.chat_model = selected if selected in ids else payload['default']
+            elif kind == 'event':
                 name, data = payload
                 if name == 'status':
                     props.backend_status = warmup_status_text(data.get('stage', ''), data.get('message', ''))
@@ -559,6 +565,9 @@ class CG_OT_WarmUp(Operator):
         
         def warm():
             try:
+                catalog = client.get_models()
+                if catalog.success:
+                    result_queue.put(('models', catalog.data))
                 result = client.warmup_stream(
                     on_event=lambda name, data: result_queue.put(('event', (name, data))))
             except Exception as error:
@@ -740,6 +749,7 @@ class CG_OT_SendMessage(Operator):
             conversation_id=props.current_conversation_id if props.current_conversation_id else None,
             image_base64=image_base64,
             filters=selected_filters(context.scene),
+            model=props.chat_model if props.chat_model != "DEFAULT" else None,
             on_event=lambda event, data: self._events.put((event, data))
         )
         if _warmup_running:

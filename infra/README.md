@@ -154,3 +154,10 @@ npm --prefix frontend_web run build
 ```
 
 Sources: [Terraform imports](https://developer.hashicorp.com/terraform/language/import), [S3 state and locking](https://developer.hashicorp.com/terraform/language/backend/s3), [GitHub OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws), [GitHub environment restrictions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+
+
+## Chat quota rollout
+
+Apply the bootstrap update to grant the release role permission to create the quota table and enable TTL. The backend release provisions the on-demand `cg-chatbot-quotas` table, grants the Lambda role conditional update and condition-check permissions, and sets `CHAT_QUOTA_TABLE`. Window-specific keys enforce resets immediately. TTL removes expired counters later.
+
+Release the backend before either client. Smoke-test a streamed reply and a read-only asset query with a known result under the Lambda role for each enabled model in `us-east-1`. The optional GPT and Claude entries use US cross-region inference profiles. Model settings and quota overrides are documented in [the API guide](../docs/api.md#chat-models-and-quotas). Application logs record `chat_model_call` and `chat_quota_rejected` with model and rejection scope where applicable.

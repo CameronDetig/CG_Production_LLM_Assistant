@@ -21,12 +21,12 @@ sys.path.insert(0, backend_dir)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from api_app import app, authenticated_user  # noqa: E402
+from api_app import app, authenticated_claims  # noqa: E402
 
 
 def test_chat_query(query_text="Show me the most recent images from the spring show", user_id="test_user"):
     """Stream one chat request and print each SSE event as it arrives."""
-    app.dependency_overrides[authenticated_user] = lambda: user_id
+    app.dependency_overrides[authenticated_claims] = lambda: {"sub": user_id, "email": user_id}
 
     print("=" * 80)
     print("Testing Chat Query")

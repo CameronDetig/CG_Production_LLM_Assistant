@@ -225,6 +225,12 @@ class CG_PT_ChatPanel(Panel):
         
         layout.separator()
         
+        model_row = layout.row()
+        model_row.enabled = not props.is_loading
+        model_row.prop(props, "chat_model")
+        if props.chat_model == "DEFAULT":
+            model_row.operator("cg_assistant.warm_up", text="", icon='FILE_REFRESH')
+
         # Search filters: limit the query to specific shows / asset types
         self.draw_filters(context, layout)
         

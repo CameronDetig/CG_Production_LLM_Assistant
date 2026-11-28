@@ -60,7 +60,7 @@ Web UI → API Gateway → Lambda → Bedrock LLMs
 
 ### Step 1: Verify Amazon Bedrock Model Access
 
-> **Note**: OpenAI's `gpt-oss-20b` / `gpt-oss-120b` models are available to all Bedrock accounts by default — no "Request model access" step needed, unlike Meta/Anthropic models.
+> **Note**: Web and Blender default to OpenAI gpt-oss-120b. See [chat models and quotas](docs/api.md#chat-models-and-quotas) for configuration.
 
 1. **Log into AWS Console**: https://console.aws.amazon.com/
 2. **Navigate to Bedrock**:
@@ -69,7 +69,7 @@ Web UI → API Gateway → Lambda → Bedrock LLMs
 3. **Select Region**: Make sure you're in **us-east-1** (top-right corner)
 4. **Verify Access**:
    - Click "Model access" in the left sidebar
-   - Confirm `gpt-oss-20b` (under **OpenAI**) shows "Access granted" (green). If not, open the model catalog and select it once — no request/approval wait is required.
+   - Confirm `gpt-oss-120b` (under **OpenAI**) shows "Access granted" (green). If not, open the model catalog and select it once — no request/approval wait is required.
 
 ---
 
@@ -185,7 +185,7 @@ Lambda needs permissions to access Bedrock and RDS.
      DB_PASSWORD = your_password
      DB_PORT = 5432
      AWS_REGION = us-east-1
-     BEDROCK_MODEL_ID = openai.gpt-oss-20b-1:0
+     CHAT_ENABLED_MODELS=gpt-oss-120b,gpt-6-luna,claude-sonnet-5-5
      ```
    - Click "Save"
 
@@ -357,7 +357,7 @@ pip install -r requirements.txt -t package/
 
 1. **Use RDS Proxy** - Reduce connection overhead
 2. **Cache common queries** - Store in Lambda memory
-3. **Keep the smaller model** - `gpt-oss-20b` instead of `gpt-oss-120b` unless query complexity requires it
+3. **Set usage limits** - configure daily model calls and per-user chat allowances for your deployment.
 4. **Set up billing alerts**:
    - AWS Console → Billing → Budgets
    - Create budget with $20 threshold
@@ -391,10 +391,6 @@ ADD COLUMN embedding vector(1536);
 ```
 
 Uncomment `get_similar_files_vector()` in `database.py`.
-
-### Model Routing
-
-Add a `select_model()` helper in `bedrock_client.py` to automatically choose between `gpt-oss-20b` and `gpt-oss-120b` based on query complexity.
 
 ---
 

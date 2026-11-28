@@ -15,6 +15,7 @@ OpenAPI cannot describe the event stream that `/api/chat` returns, so that part 
 | POST | `/api/signup` | No | Create an account |
 | POST | `/api/warmup` | Yes | Pre-load models and database pools |
 | POST | `/api/warmup/stream` | Yes | The same warm-up, plus a database wake on every call, reporting progress as a Server-Sent Events stream |
+| GET | `/api/models` | Yes | List enabled chat models and the default |
 | GET | `/api/filters` | Yes | List the shows and file types a search can be limited to |
 | POST | `/api/chat` | Yes | Ask a question; returns a Server-Sent Events stream |
 | GET | `/api/conversations` | Yes | List the caller's conversations |
@@ -130,6 +131,20 @@ Returns the values the search filters can take, with the number of files for eac
 - `file_types[].name` is a value of `files.file_type` (`image`, `video`, `blend`, and so on).
 - Both lists are sorted by name. The result is cached in each backend container for 10 minutes, so newly scanned files can take that long to appear.
 
+## Chat models and quotas
+
+Web and Blender load `GET /api/models` after sign-in. The response contains `default` (a model key) and `models` (an array of `{id, label}` entries). An omitted chat model uses `gpt-oss-120b`. To restrict the picker, set the comma-separated `CHAT_ENABLED_MODELS` variable. The default is always available. The two optional keys are `gpt-6-luna` and `claude-sonnet-5-5`. Each selection applies to routing, SQL generation and retries, evaluation, and streaming for that turn.
+
+Chat admission uses the verified Cognito subject across both clients. Configure the fixed UTC limits using these positive integer environment variables.
+
+| Setting | Default | Unit |
+|---|---:|---|
+| `CHAT_MESSAGES_PER_MINUTE` | 5 | Accepted messages per user per minute |
+| `CHAT_MESSAGES_PER_DAY` | 50 | Accepted messages per user per UTC day |
+| `CHAT_MODEL_CALLS_PER_DAY` | 1000 | Outbound Bedrock attempts across all users per UTC day |
+
+An accepted message counts once, including when the client disconnects. Every outbound model attempt consumes a shared slot, including failed attempts and streamed answers. These thresholds limit traffic volume. Model choice and token usage determine the bill. An exhausted allowance returns HTTP 429 with a reset time in the message and a `Retry-After` header in seconds. Quota storage failures at admission return HTTP 503. During streaming, either condition ends the turn with an `error` event followed by a failed `done` event.
+
 ## POST /api/chat
 
 Request:
@@ -148,6 +163,7 @@ Request:
 
 | Field | Required | Notes |
 |---|---|---|
+| `model` | No | Model key from the catalog. Unknown or disabled keys return HTTP 422 before admission. |
 | `query` | Yes | 1 to 20,000 characters |
 | `conversation_id` | No | Continue an existing conversation. Omitted, or unknown to this user, starts a new one. |
 | `uploaded_image_base64` | No | Reference image for visual similarity search, at most 2,000,000 characters. The clients send a 512x512 JPEG. |

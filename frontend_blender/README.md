@@ -199,6 +199,7 @@ This addon requires the CG Production Assistant backend to be running. The backe
 
 - `/api/auth` - Authentication endpoint
 - `/api/signup` - User registration
+- `/api/models` - Available chat models. Select a model above the message field for the next turn.
 - `/api/chat` - Chat with streaming (SSE)
 - `/api/conversations` - Conversation management
 - `/api/filters` - Shows and asset types the search can be limited to

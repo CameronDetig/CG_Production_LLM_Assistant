@@ -3,7 +3,6 @@ Local connectivity checks for the backend's services (PostgreSQL, DynamoDB, S3, 
 Run this to test functionality with a local database before deploying to AWS.
 """
 
-import json
 import os
 import sys
 from dotenv import load_dotenv
@@ -121,47 +120,17 @@ def test_s3_connection():
 
 
 def test_bedrock_connection():
-    """Test Bedrock API connectivity"""
-    import boto3
+    """Test the same metered Bedrock path used by chat."""
     from botocore.exceptions import ClientError
     
     print("Testing Bedrock connection...")
     
     try:
-        region = os.environ.get('AWS_REGION', 'us-east-1')
-        model_id = os.environ.get('BEDROCK_MODEL_ID', 'us.meta.llama3-2-11b-instruct-v1:0')
-        
-        bedrock = boto3.client('bedrock-runtime', region_name=region)
-        
-        # Simple test prompt (generic structure)
-        test_prompt = "Hello! Who are you?"
-        
-        # Determine parameters and body structure based on model
-        if "llama" in model_id.lower():
-            # Llama on Bedrock (often uses prompt + max_gen_len)
-            # Note: newer Llama 3 on Bedrock might also support/prefer messages, 
-            # but legacy/custom setups often use the completion API.
-            body = {
-                "prompt": test_prompt,
-                "max_gen_len": 50,
-                "temperature": 0.7
-            }
-        else:
-            # Assume OpenAI-like / Chat format for others (like openai.gpt-oss-...)
-            # This expects a "messages" array
-            body = {
-                "messages": [
-                    {"role": "user", "content": test_prompt}
-                ],
-                "max_tokens": 50,
-                "temperature": 0.7
-            }
+        from src.services.models import DEFAULT_MODEL
+        from src.services.bedrock_client import invoke_bedrock
+        model_id = DEFAULT_MODEL
+        invoke_bedrock("Reply with hello.", model=model_id, max_tokens=128)
 
-        response = bedrock.invoke_model(
-            modelId=model_id,
-            body=json.dumps(body)
-        )
-        
         print(f"✅ Bedrock connected successfully!")
         print(f"   Model: {model_id}")
         
@@ -210,7 +179,7 @@ if __name__ == '__main__':
     
     # Check environment variables
     required_vars = ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD']
-    optional_vars = ['AWS_REGION', 'BEDROCK_MODEL_ID', 'DYNAMODB_TABLE_NAME', 'S3_BUCKET_NAME']
+    optional_vars = ['AWS_REGION', 'CHAT_QUOTA_TABLE', 'DYNAMODB_TABLE_NAME', 'S3_BUCKET_NAME']
     
     missing_vars = [var for var in required_vars if not os.environ.get(var)]
     

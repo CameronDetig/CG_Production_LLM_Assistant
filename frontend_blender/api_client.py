@@ -195,6 +195,9 @@ class APIClient:
         """
         return self._make_request('DELETE', f'/api/conversations/{conversation_id}')
     
+    def get_models(self) -> APIResponse:
+        return self._make_request('GET', '/api/models')
+
     def get_filters(self) -> APIResponse:
         """
         Get the shows and file types a search can be restricted to.
@@ -258,7 +261,8 @@ class APIClient:
         image_base64: Optional[str] = None,
         on_chunk: Optional[Callable[[str], None]] = None,
         filters: Optional[Dict[str, List[str]]] = None,
-        on_event: Optional[Callable[[str, Dict[str, Any]], None]] = None
+        on_event: Optional[Callable[[str, Dict[str, Any]], None]] = None,
+        model: Optional[str] = None,
     ) -> APIResponse:
         """
         Send a chat message and stream the response.
@@ -280,6 +284,8 @@ class APIClient:
         
         # Build payload
         payload = {'query': query}
+        if model:
+            payload['model'] = model
         if conversation_id:
             payload['conversation_id'] = conversation_id
         if image_base64:
@@ -369,6 +375,9 @@ class APIClient:
                                 if on_chunk:
                                     on_chunk(chunk)
                             
+                            elif current_event == 'error':
+                                return APIResponse(success=False, error=data.get('message', 'Chat failed'), status_code=200)
+
                             elif current_event == 'done':
                                 # Final event
                                 pass
@@ -387,6 +396,12 @@ class APIClient:
                 
         except urllib.error.HTTPError as e:
             error_body = e.read().decode('utf-8') if e.fp else ""
+            if e.code in (429, 503):
+                try:
+                    message = json.loads(error_body)["detail"]
+                    return APIResponse(success=False, error=message, status_code=e.code)
+                except (ValueError, KeyError, TypeError):
+                    pass
             return APIResponse(
                 success=False,
                 error=f"HTTP Error {e.code}: {error_body}",
@@ -473,7 +488,8 @@ class AsyncAPIClient:
         image_base64: Optional[str] = None,
         on_chunk: Optional[Callable[[str], None]] = None,
         filters: Optional[Dict[str, List[str]]] = None,
-        on_event: Optional[Callable[[str, Dict[str, Any]], None]] = None
+        on_event: Optional[Callable[[str, Dict[str, Any]], None]] = None,
+        model: Optional[str] = None,
     ):
         """Start async chat with streaming."""
         self._run_in_thread(
@@ -483,7 +499,8 @@ class AsyncAPIClient:
             image_base64,
             on_chunk,
             filters,
-            on_event
+            on_event,
+            model,
         )
 
 
