@@ -17,6 +17,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, System
 # Import services
 from src.services.database import execute_generated_sql
 from src.services.bedrock_client import invoke_bedrock
+from src.services.models import DEFAULT_MODEL
 from src.services.search_filters import describe_filters, normalize_filters
 from src.services.embeddings import (
     generate_text_embedding,
@@ -44,6 +45,7 @@ VERIFIED_QUERIES_STR = yaml.dump(SEMANTIC_FILE_DICT.get('verified_queries', []),
 
 class ChatAgentState(TypedDict):
     """State for the chat agent."""
+    model: str
     messages: Annotated[List[BaseMessage], operator.add]
     user_query: str
     conversation_history: List[Dict[str, str]]
@@ -208,7 +210,9 @@ Respond in strict JSON format:
 """
     
     # Get LLM response
-    response = invoke_bedrock(prompt, streaming=False, temperature=0.3, max_tokens=1024)
+    response = invoke_bedrock(
+        prompt, temperature=0.3, max_tokens=1024, model=state.get("model", DEFAULT_MODEL)
+    )
     
     # Parse JSON response
     try:
@@ -406,7 +410,9 @@ Respond in strict JSON format like this:
 """
     
     # Get LLM response
-    response = invoke_bedrock(prompt, streaming=False, temperature=0.3, max_tokens=1024)
+    response = invoke_bedrock(
+        prompt, temperature=0.3, max_tokens=1024, model=state.get("model", DEFAULT_MODEL)
+    )
     
     # Log raw response for debugging
     logger.info(f"LLM SQL generation response: {response}")
@@ -643,7 +649,9 @@ Does this answer the user's question? Respond in JSON:
 """
     
     _status("evaluating", "Checking the results")
-    eval_response = invoke_bedrock(eval_prompt, streaming=False, temperature=0.3, max_tokens=1024)
+    eval_response = invoke_bedrock(
+        eval_prompt, temperature=0.3, max_tokens=1024, model=state.get("model", DEFAULT_MODEL)
+    )
     
     logger.info(f"Evaluation response (first 200 chars): {eval_response[:200]}")
     
@@ -783,7 +791,8 @@ def run_chat_agent(
     uploaded_image_base64: str = None,
     max_attempts: int = MAX_ATTEMPTS,
     filters: Optional[Dict[str, Any]] = None,
-    on_event: Optional[Callable[[str, Dict[str, Any]], None]] = None
+    on_event: Optional[Callable[[str, Dict[str, Any]], None]] = None,
+    model: str = DEFAULT_MODEL,
 ) -> Dict[str, Any]:
     """
     Run the chat agent for a user query.
@@ -806,6 +815,7 @@ def run_chat_agent(
 
     # Initialize state
     initial_state = ChatAgentState(
+        model=model,
         messages=[HumanMessage(content=query)],
         user_query=query,
         conversation_history=conversation_history or [],

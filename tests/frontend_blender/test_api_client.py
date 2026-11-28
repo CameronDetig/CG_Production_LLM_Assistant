@@ -114,6 +114,16 @@ class APIClientTest(unittest.TestCase):
         self.assertEqual(request.get_method(), 'GET')
         self.assertEqual(result.data, body)
 
+    def test_model_is_sent_and_terminal_quota_event_surfaces(self):
+        client = APIClient('https://example.test')
+        with patch('api_client.urllib.request.urlopen', return_value=fake_stream([
+            'event: error', 'data: {"message":"Daily limit reached. Try again at midnight UTC."}'
+        ])) as urlopen:
+            result = client.chat_stream('hello', model='gpt-6-luna')
+        self.assertEqual(json.loads(urlopen.call_args.args[0].data)['model'], 'gpt-6-luna')
+        self.assertFalse(result.success)
+        self.assertIn('midnight UTC', result.error)
+
     def test_chat_sends_only_the_filters_that_are_set(self):
         client = APIClient('https://example.test')
         with patch('api_client.urllib.request.urlopen', return_value=fake_stream([])) as urlopen:

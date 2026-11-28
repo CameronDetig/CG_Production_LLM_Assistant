@@ -7,13 +7,14 @@ lets the agent and service modules remain usable from diagnostics and tests.
 import asyncio
 import logging
 import os
+import time
 from typing import Annotated, Any, AsyncGenerator, Callable, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 
-from src.auth.cognito import authenticate_user, extract_user_from_token, signup_user
+from src.auth.cognito import authenticate_user, validate_token, signup_user
 from src.services.conversations import (
     add_message,
     create_conversation,
@@ -23,6 +24,8 @@ from src.services.conversations import (
     get_conversation_context,
     list_conversations,
 )
+from src.services.models import DEFAULT_MODEL, MODELS, enabled_models
+from src.services.quotas import LimitReached, QuotaUnavailable, admit_message
 from src.services.streaming import dynamo_safe, final_answer_prompt, sse
 
 logger = logging.getLogger(__name__)
@@ -37,12 +40,13 @@ def run_chat_agent_request(
     uploaded_image_base64: Optional[str],
     filters: Optional[Dict[str, Any]] = None,
     on_event: Optional[Callable[[str, Dict[str, Any]], None]] = None,
+    model: str = DEFAULT_MODEL,
 ) -> Dict[str, Any]:
     """Load the heavyweight agent stack only for an actual chat request."""
     from src.core.chat_agent import run_chat_agent
 
     return run_chat_agent(
-        query, conversation_history, uploaded_image_base64, 2, filters, on_event
+        query, conversation_history, uploaded_image_base64, 2, filters, on_event, model
     )
 
 
@@ -67,7 +71,7 @@ def warm_up_events_request():
     return warm_up_events()
 
 
-def stream_final_answer_request(query: str, candidate: str):
+def stream_final_answer_request(query: str, candidate: str, model: str):
     """Defer Bedrock client initialization until a response is ready to stream."""
     from src.services.bedrock_client import invoke_bedrock
 
@@ -76,6 +80,7 @@ def stream_final_answer_request(query: str, candidate: str):
         streaming=True,
         temperature=0.2,
         max_tokens=2048,
+        model=model,
     )
 
 
@@ -98,10 +103,21 @@ class SearchFilters(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    model: Optional[str] = None
     query: str = Field(min_length=1, max_length=20_000)
     conversation_id: Optional[str] = None
     uploaded_image_base64: Optional[str] = Field(default=None, max_length=2_000_000)
     filters: Optional[SearchFilters] = None
+
+
+class ModelOption(BaseModel):
+    id: str
+    label: str
+
+
+class ModelCatalog(BaseModel):
+    default: str
+    models: List[ModelOption]
 
 
 class FilterOption(BaseModel):
@@ -119,20 +135,24 @@ class CredentialsRequest(BaseModel):
     password: str
 
 
-def authenticated_user(
+def authenticated_claims(
     x_cognito_token: Optional[str] = Header(default=None),
     authorization: Optional[str] = Header(default=None),
-) -> str:
+) -> dict:
     """Accept the CloudFront-forwarded token or a local Bearer token."""
     token = x_cognito_token
     if not token and authorization:
         scheme, _, value = authorization.partition(" ")
         if scheme.lower() == "bearer":
             token = value
-    user_id = extract_user_from_token(token) if token else None
-    if not user_id:
+    claims = validate_token(token) if token else None
+    if not claims or not claims.get("sub"):
         raise HTTPException(status_code=401, detail="Authentication required")
-    return user_id
+    return claims
+
+
+def authenticated_user(claims: dict = Depends(authenticated_claims)) -> str:
+    return claims.get("email") or claims.get("cognito:username") or claims["sub"]
 
 
 async def chat_events(
@@ -204,6 +224,7 @@ async def chat_events(
             payload.uploaded_image_base64,
             filters,
             on_event,
+            payload.model or DEFAULT_MODEL,
         )
     )
     task.add_done_callback(lambda _: events.put_nowait(finished))
@@ -232,7 +253,7 @@ async def chat_events(
         yield sse("status", {"stage": "answering", "message": "Writing the answer"})
         yield sse("answer_start", {})
         candidate = result.get("final_answer") or "No answer was generated."
-        chunks = stream_final_answer_request(payload.query, candidate)
+        chunks = stream_final_answer_request(payload.query, candidate, payload.model or DEFAULT_MODEL)
         complete_answer = ""
         for chunk in chunks:
             if await request.is_disconnected():
@@ -263,6 +284,10 @@ async def chat_events(
                 "message_count": len(history) + 2,
             },
         )
+    except (LimitReached, QuotaUnavailable) as exc:
+        message = str(exc) if isinstance(exc, LimitReached) else "Usage limits are temporarily unavailable. Try again shortly."
+        yield sse("error", {"message": message})
+        yield sse("done", {"conversation_id": conversation_id, "failed": True})
     except asyncio.CancelledError:
         raise
     except Exception as exc:
@@ -334,12 +359,27 @@ async def filter_options(user_id: str = Depends(authenticated_user)) -> Dict[str
     return await asyncio.to_thread(filter_options_request)
 
 
-@app.post("/api/chat")
+@app.get("/api/models", response_model=ModelCatalog)
+def models(user_id: str = Depends(authenticated_user)):
+    return {"default": DEFAULT_MODEL, "models": [{"id": key, "label": MODELS[key][0]} for key in enabled_models()]}
+
+
+@app.post("/api/chat", responses={429: {"description": "Chat quota reached"}, 503: {"description": "Quota storage unavailable"}})
 async def chat(
     payload: ChatRequest,
     request: Request,
     user_id: str = Depends(authenticated_user),
+    claims: dict = Depends(authenticated_claims),
 ) -> StreamingResponse:
+    model = DEFAULT_MODEL if payload.model is None else payload.model
+    if model not in enabled_models():
+        raise HTTPException(422, "Unknown or disabled chat model")
+    try:
+        await asyncio.to_thread(admit_message, claims["sub"], model)
+    except LimitReached as exc:
+        raise HTTPException(429, str(exc), headers={"Retry-After": str(max(1, exc.reset - int(time.time())))}) from exc
+    except QuotaUnavailable as exc:
+        raise HTTPException(503, "Usage limits are temporarily unavailable. Try again shortly.") from exc
     return StreamingResponse(
         chat_events(request, payload, user_id),
         media_type="text/event-stream",

@@ -21,6 +21,8 @@ import {
   deleteConversation,
   getConversation,
   getFilterOptions,
+  getModels,
+  type ModelCatalog,
   imageToBase64,
   listConversations,
   streamChat,
@@ -127,6 +129,8 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [image, setImage] = useState<{ data: string; preview: string; name: string } | null>(null);
+  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
+  const [model, setModel] = useState("");
   const [filterOptions, setFilterOptions] = useState<FilterOptions | null>(null);
   const [filters, setFilters] = useState<SearchFilters>(loadStoredFilters);
   const [status, setStatus] = useState("Ready");
@@ -234,6 +238,23 @@ export default function App() {
       }
     })();
   }, [config, session, expireSession]);
+  useEffect(() => {
+    let active = true;
+    setCatalog(null);
+    setModel("");
+    if (config && session) {
+      void getModels(config).then((options) => {
+        if (active) {
+          setCatalog(options);
+          setModel(options.default);
+        }
+      }).catch((reason) => {
+        if (active && reason instanceof Error && reason.message === "SESSION_EXPIRED") expireSession();
+      });
+    }
+    return () => { active = false; };
+  }, [config, session, expireSession]);
+
   useEffect(() => { storeFilters(filters); }, [filters]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, status]);
 
@@ -353,6 +374,7 @@ export default function App() {
       }
       await streamChat(config, {
         query,
+        ...(model ? { model } : {}),
         ...(conversationId ? { conversation_id: conversationId } : {}),
         ...(submittedImage ? { uploaded_image_base64: submittedImage.data } : {}),
         ...(countFilters(filters) ? { filters } : {}),
@@ -449,6 +471,12 @@ export default function App() {
         <footer className="composer-wrap">
           {error && <div className="toast"><CircleAlert size={16} /><span>{error}</span><button onClick={() => setError(null)} aria-label="Dismiss"><X size={15} /></button></div>}
           {image && <div className="image-chip"><img src={image.preview} alt="Selected upload" /><span>{image.name}</span><button onClick={() => setImage(null)} aria-label="Remove image"><X size={15} /></button></div>}
+          <label className="model-picker">Model
+            <select value={model} disabled={busy || !catalog} onChange={(event) => setModel(event.target.value)}>
+              {catalog ? catalog.models.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)
+                : <option value="">Server default</option>}
+            </select>
+          </label>
           <FilterChips value={filters} onChange={setFilters} />
           <div className="composer">
             <label className="upload-button" title="Add a reference image">

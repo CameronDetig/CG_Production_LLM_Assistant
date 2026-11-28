@@ -111,7 +111,7 @@ aws lambda update-function-configuration \
         DB_USER=your_username
         DB_PASSWORD=your_password
         DB_PORT=5432
-        BEDROCK_MODEL_ID=meta.llama3-2-11b-instruct-v1:0
+        CHAT_ENABLED_MODELS=gpt-oss-120b,gpt-6-luna,claude-sonnet-5-5
         THUMBNAIL_BUCKET=cg-production-data-thumbnails
         COGNITO_USER_POOL_ID=us-east-1_abc123xyz
         COGNITO_CLIENT_ID=your-client-id

@@ -61,7 +61,7 @@ class ApiAppTestCase(unittest.TestCase):
     def setUp(self):
         self.patches = {
             name: patch.object(api_app, name) for name in (
-                'extract_user_from_token', 'authenticate_user', 'signup_user',
+                'admit_message', 'validate_token', 'authenticate_user', 'signup_user',
                 'create_conversation', 'get_conversation', 'get_conversation_context',
                 'add_message', 'list_conversations', 'delete_conversation',
                 'generate_title_from_query', 'run_chat_agent_request',
@@ -71,8 +71,8 @@ class ApiAppTestCase(unittest.TestCase):
         }
         self.mocks = {name: p.start() for name, p in self.patches.items()}
         self.addCleanup(patch.stopall)
-        self.mocks['extract_user_from_token'].side_effect = (
-            lambda token: 'user-1' if token == 'good-token' else None
+        self.mocks['validate_token'].side_effect = (
+            lambda token: {'email': 'user-1', 'sub': 'subject-1'} if token == 'good-token' else None
         )
 
 
@@ -174,7 +174,7 @@ class ChatStreamTest(ApiAppTestCase):
             'final_answer': 'One row.',
         }
 
-        def run_agent(query, history, image, filters, on_event):
+        def run_agent(query, history, image, filters, on_event, model):
             # The real agent reports these from inside its graph nodes as each step finishes.
             on_event('enhanced_query', {'query': 'better query'})
             on_event('status', {'stage': 'generating_sql', 'message': 'Writing a database query'})
@@ -190,6 +190,40 @@ class ChatStreamTest(ApiAppTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.headers['content-type'].startswith('text/event-stream'))
         return parse_sse(response.text)
+
+    def test_model_catalog_and_selection(self):
+        catalog = client.get('/api/models', headers=AUTH).json()
+        self.assertEqual(catalog['default'], 'gpt-oss-120b')
+        self.assertEqual([m['id'] for m in catalog['models']], ['gpt-oss-120b', 'gpt-6-luna', 'claude-sonnet-5-5'])
+        for model in [None, 'gpt-6-luna', 'claude-sonnet-5-5']:
+            self.chat({'query': 'hello', **({'model': model} if model else {})})
+            expected = model or catalog['default']
+            self.mocks['admit_message'].assert_called_with('subject-1', expected)
+            self.assertEqual(self.mocks['run_chat_agent_request'].call_args.args[-1], expected)
+            self.assertEqual(self.mocks['stream_final_answer_request'].call_args.args[-1], expected)
+
+    def test_disabled_and_retired_models_rejected_before_admission(self):
+        with patch.dict(os.environ, {'CHAT_ENABLED_MODELS': 'gpt-oss-120b'}):
+            for model in ['gpt-6-luna', 'gpt-oss-20b', '']:
+                response = client.post('/api/chat', json={'query': 'hello', 'model': model}, headers=AUTH)
+                self.assertEqual(response.status_code, 422)
+        self.mocks['admit_message'].assert_not_called()
+
+    def test_limit_blocks_work_before_streaming(self):
+        self.mocks['admit_message'].side_effect = api_app.LimitReached('minute', int(time.time()) + 30)
+        response = client.post('/api/chat', json={'query': 'hello'}, headers=AUTH)
+        self.assertEqual(response.status_code, 429)
+        self.assertGreater(int(response.headers['Retry-After']), 0)
+        self.mocks['create_conversation'].assert_not_called()
+        self.mocks['ensure_database_awake_request'].assert_not_called()
+
+    def test_limit_during_turn_is_terminal(self):
+        for stage in ['run_chat_agent_request', 'stream_final_answer_request']:
+            with self.subTest(stage=stage), patch.object(api_app, stage, side_effect=api_app.LimitReached('global', 86400)):
+                events = self.chat({'query': 'hello'})
+                self.assertEqual(events[-2][0], 'error')
+                self.assertIn('daily model call limit', events[-2][1]['message'])
+                self.assertTrue(events[-1][1]['failed'])
 
     def test_new_conversation_streams_full_event_sequence(self):
         events = self.chat({'query': 'how many?'})

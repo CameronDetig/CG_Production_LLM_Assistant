@@ -15,6 +15,23 @@ from bpy.props import (
 from bpy.types import PropertyGroup
 
 
+# Keep enum strings alive for the lifetime of Blender's dynamic enum callback.
+_model_items = [("DEFAULT", "Server default", "", 0)]
+
+
+def set_model_catalog(catalog):
+    options = catalog.get("models", [])
+    default = catalog.get("default")
+    ordered = sorted(options, key=lambda item: item["id"] != default)
+    _model_items[:] = [(item["id"], item["label"], "", index) for index, item in enumerate(ordered)] or [
+        ("DEFAULT", "Server default", "", 0)
+    ]
+
+
+def model_items(self, context):
+    return _model_items
+
+
 class CG_ChatMessage(PropertyGroup):
     """A single chat message."""
     role: StringProperty(
@@ -135,6 +152,8 @@ class CG_AssistantPreferences(bpy.types.AddonPreferences):
 class CG_SceneProperties(PropertyGroup):
     """Scene-level properties for the addon."""
     
+    chat_model: EnumProperty(name="Model", items=model_items, options={'SKIP_SAVE'})
+
     # Authentication state
     is_authenticated: BoolProperty(
         name="Is Authenticated",

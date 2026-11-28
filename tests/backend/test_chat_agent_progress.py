@@ -52,13 +52,13 @@ class FakeBedrock:
 
 
 class ChatAgentProgressTest(unittest.TestCase):
-    def run_agent(self, bedrock, rows=({'count': 205},)):
+    def run_agent(self, bedrock, rows=({'count': 205},), model='gpt-oss-120b'):
         events = []
         with patch.object(chat_agent, 'invoke_bedrock', side_effect=bedrock), \
                 patch.object(chat_agent, 'execute_generated_sql', return_value=list(rows)), \
                 patch.object(chat_agent, 'generate_text_embedding', return_value=[0.1, 0.2]):
             result = chat_agent.run_chat_agent(
-                'how many images in big buck bunny?', on_event=lambda e, d: events.append((e, d))
+                'how many images in big buck bunny?', model=model, on_event=lambda e, d: events.append((e, d))
             )
         return result, events
 
@@ -83,11 +83,13 @@ class ChatAgentProgressTest(unittest.TestCase):
         self.assertEqual(events[1], ('status', {'stage': 'embedding', 'message': 'Preparing similarity search'}))
 
     def test_retry_reports_feedback_and_second_attempt(self):
-        _, events = self.run_agent(FakeBedrock(
+        bedrock = MagicMock(side_effect=FakeBedrock(
             router(),
             ['{"sql": "SELECT 1"}', '{"sql": "SELECT 2"}'],
             [evaluation(False, 'Count only images'), evaluation(True)],
         ))
+        _, events = self.run_agent(bedrock, model="claude-sonnet-5-5")
+        self.assertEqual([call.kwargs['model'] for call in bedrock.call_args_list], ['claude-sonnet-5-5'] * 5)
         names = [name for name, _ in events]
         self.assertEqual(names, [
             'enhanced_query',

@@ -278,6 +278,7 @@ resource "aws_iam_role" "assistant" {
 }
 
 resource "aws_lambda_function" "assistant" {
+  depends_on = [aws_iam_role_policy.chat_quotas]
   lifecycle {
     prevent_destroy = true
   }
