@@ -185,7 +185,7 @@ Lambda needs permissions to access Bedrock and RDS.
      DB_PASSWORD = your_password
      DB_PORT = 5432
      AWS_REGION = us-east-1
-     CHAT_ENABLED_MODELS=gpt-oss-120b,gpt-6-luna,claude-sonnet-5-5
+     CHAT_ENABLED_MODELS=gpt-oss-120b,gpt-oss-20b,claude-haiku-4-5
      ```
    - Click "Save"
 

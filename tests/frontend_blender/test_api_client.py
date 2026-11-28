@@ -119,8 +119,8 @@ class APIClientTest(unittest.TestCase):
         with patch('api_client.urllib.request.urlopen', return_value=fake_stream([
             'event: error', 'data: {"message":"Daily limit reached. Try again at midnight UTC."}'
         ])) as urlopen:
-            result = client.chat_stream('hello', model='gpt-6-luna')
-        self.assertEqual(json.loads(urlopen.call_args.args[0].data)['model'], 'gpt-6-luna')
+            result = client.chat_stream('hello', model='gpt-oss-20b')
+        self.assertEqual(json.loads(urlopen.call_args.args[0].data)['model'], 'gpt-oss-20b')
         self.assertFalse(result.success)
         self.assertIn('midnight UTC', result.error)
 

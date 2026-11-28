@@ -194,8 +194,8 @@ class ChatStreamTest(ApiAppTestCase):
     def test_model_catalog_and_selection(self):
         catalog = client.get('/api/models', headers=AUTH).json()
         self.assertEqual(catalog['default'], 'gpt-oss-120b')
-        self.assertEqual([m['id'] for m in catalog['models']], ['gpt-oss-120b', 'gpt-6-luna', 'claude-sonnet-5-5'])
-        for model in [None, 'gpt-6-luna', 'claude-sonnet-5-5']:
+        self.assertEqual([m['id'] for m in catalog['models']], ['gpt-oss-120b', 'gpt-oss-20b', 'claude-haiku-4-5'])
+        for model in [None, 'gpt-oss-20b', 'claude-haiku-4-5']:
             self.chat({'query': 'hello', **({'model': model} if model else {})})
             expected = model or catalog['default']
             self.mocks['admit_message'].assert_called_with('subject-1', expected)
@@ -204,7 +204,7 @@ class ChatStreamTest(ApiAppTestCase):
 
     def test_disabled_and_retired_models_rejected_before_admission(self):
         with patch.dict(os.environ, {'CHAT_ENABLED_MODELS': 'gpt-oss-120b'}):
-            for model in ['gpt-6-luna', 'gpt-oss-20b', '']:
+            for model in ['gpt-oss-20b', 'claude-haiku-4-5', 'gpt-6-luna', 'claude-sonnet-5-5', '']:
                 response = client.post('/api/chat', json={'query': 'hello', 'model': model}, headers=AUTH)
                 self.assertEqual(response.status_code, 422)
         self.mocks['admit_message'].assert_not_called()

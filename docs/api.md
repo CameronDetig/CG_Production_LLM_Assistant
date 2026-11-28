@@ -133,7 +133,7 @@ Returns the values the search filters can take, with the number of files for eac
 
 ## Chat models and quotas
 
-Web and Blender load `GET /api/models` after sign-in. The response contains `default` (a model key) and `models` (an array of `{id, label}` entries). An omitted chat model uses `gpt-oss-120b`. To restrict the picker, set the comma-separated `CHAT_ENABLED_MODELS` variable. The default is always available. The two optional keys are `gpt-6-luna` and `claude-sonnet-5-5`. Each selection applies to routing, SQL generation and retries, evaluation, and streaming for that turn.
+Web and Blender load `GET /api/models` after sign-in. The response contains `default` (a model key) and `models` (an array of `{id, label}` entries). An omitted chat model uses `gpt-oss-120b`. To restrict the picker, set the comma-separated `CHAT_ENABLED_MODELS` variable. The default is always available. The two optional keys are `gpt-oss-20b` and `claude-haiku-4-5`. Each selection applies to routing, SQL generation and retries, evaluation, and streaming for that turn.
 
 Chat admission uses the verified Cognito subject across both clients. Configure the fixed UTC limits using these positive integer environment variables.
 

@@ -88,8 +88,8 @@ class ChatAgentProgressTest(unittest.TestCase):
             ['{"sql": "SELECT 1"}', '{"sql": "SELECT 2"}'],
             [evaluation(False, 'Count only images'), evaluation(True)],
         ))
-        _, events = self.run_agent(bedrock, model="claude-sonnet-5-5")
-        self.assertEqual([call.kwargs['model'] for call in bedrock.call_args_list], ['claude-sonnet-5-5'] * 5)
+        _, events = self.run_agent(bedrock, model="claude-haiku-4-5")
+        self.assertEqual([call.kwargs['model'] for call in bedrock.call_args_list], ['claude-haiku-4-5'] * 5)
         names = [name for name, _ in events]
         self.assertEqual(names, [
             'enhanced_query',
