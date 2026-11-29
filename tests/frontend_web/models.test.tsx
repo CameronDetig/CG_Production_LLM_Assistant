@@ -23,16 +23,23 @@ it("starts on 120B and sends a newly selected model with the next turn", async (
     default: "gpt-oss-120b",
     models: [
       { id: "gpt-oss-120b", label: "OpenAI gpt-oss-120b" },
-      { id: "gpt-6-luna", label: "OpenAI GPT-6 Luna" },
+      { id: "gpt-oss-20b", label: "OpenAI gpt-oss-20b" },
     ],
   });
   render(<App />);
-  const picker = await screen.findByRole("combobox", { name: "Model" });
-  await waitFor(() => expect(picker).toHaveValue("gpt-oss-120b"));
-  fireEvent.change(picker, { target: { value: "gpt-6-luna" } });
+  const picker = await screen.findByRole("button", { name: /Choose model, current model: OpenAI gpt-oss-120b/ });
+  fireEvent.click(picker);
+  expect(screen.getByRole("button", { name: "OpenAI gpt-oss-120b" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.keyDown(picker, { key: "Escape" });
+  expect(picker).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(picker);
+  fireEvent.click(screen.getByRole("button", { name: "OpenAI gpt-oss-20b" }));
+  expect(picker).toHaveAccessibleName(/current model: OpenAI gpt-oss-20b/);
+  expect(picker).toHaveFocus();
+  expect(picker).toHaveAttribute("aria-expanded", "false");
   fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Find my assets" } });
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await waitFor(() => expect(streamChat).toHaveBeenCalledWith(
-    expect.anything(), { query: "Find my assets", model: "gpt-6-luna" }, expect.any(Function), expect.anything(),
+    expect.anything(), { query: "Find my assets", model: "gpt-oss-20b" }, expect.any(Function), expect.anything(),
   ));
 });

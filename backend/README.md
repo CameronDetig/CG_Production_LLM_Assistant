@@ -103,7 +103,7 @@ DB_NAME=your_database_name
 DB_USER=your_username
 DB_PASSWORD=your_password
 DB_PORT=5432
-CHAT_ENABLED_MODELS=gpt-oss-120b,gpt-6-luna,claude-sonnet-5-5
+CHAT_ENABLED_MODELS=gpt-oss-120b,gpt-oss-20b,claude-haiku-4-5
 ```
 
 > **Note**: `AWS_REGION` is automatically set by Lambda. Only set it in `.env` for local testing.

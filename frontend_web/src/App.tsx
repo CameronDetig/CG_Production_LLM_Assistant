@@ -29,6 +29,7 @@ import {
   warmUpBackend,
 } from "./api";
 import { FilterChips, FilterMenu } from "./Filters";
+import { ModelPicker } from "./ModelPicker";
 import { Thinking } from "./Thinking";
 import { countFilters, describeFilters, loadStoredFilters, pruneFilters, storeFilters } from "./searchFilters";
 import {
@@ -471,18 +472,13 @@ export default function App() {
         <footer className="composer-wrap">
           {error && <div className="toast"><CircleAlert size={16} /><span>{error}</span><button onClick={() => setError(null)} aria-label="Dismiss"><X size={15} /></button></div>}
           {image && <div className="image-chip"><img src={image.preview} alt="Selected upload" /><span>{image.name}</span><button onClick={() => setImage(null)} aria-label="Remove image"><X size={15} /></button></div>}
-          <label className="model-picker">Model
-            <select value={model} disabled={busy || !catalog} onChange={(event) => setModel(event.target.value)}>
-              {catalog ? catalog.models.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)
-                : <option value="">Server default</option>}
-            </select>
-          </label>
           <FilterChips value={filters} onChange={setFilters} />
           <div className="composer">
             <label className="upload-button" title="Add a reference image">
               <ImagePlus size={20} /><input type="file" accept="image/*" onChange={(event) => void chooseImage(event.target.files?.[0])} />
             </label>
             <FilterMenu options={filterOptions} value={filters} onChange={setFilters} disabled={busy} />
+            <ModelPicker catalog={catalog} model={model} disabled={busy} onChange={setModel} />
             <textarea value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); }
             }} onFocus={rewarmIfIdle} placeholder="Ask about production assets…" rows={1} disabled={busy} aria-label="Message" />
