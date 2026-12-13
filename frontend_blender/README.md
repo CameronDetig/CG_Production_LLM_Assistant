@@ -109,7 +109,7 @@ When query results include .blend files, the **Blend Files** panel appears just 
 1. Select a file from the list
 2. Click **Open in Blender** to download and open it
 
-The panel lists the .blend files among the first five result rows the server sends with the answer.
+The panel lists the .blend files among the first 50 result rows the server sends with the answer.
 
 **Note**: If you have unsaved changes, you'll be prompted to save first.
 

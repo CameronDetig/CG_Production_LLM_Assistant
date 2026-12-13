@@ -71,6 +71,11 @@ class ChatAgentState(TypedDict):
 # Maximum SQL generation attempts
 MAX_ATTEMPTS = 2
 
+# Rows sent to clients in each `query_results` event. Clients build their result tables
+# and the Blender add-on its list of .blend files from these rows, so keep it in line
+# with the rows the answer is written from (the markdown table below).
+MAX_STREAMED_RESULT_ROWS = 50
+
 
 def _emit(event: str, data: Dict[str, Any]) -> None:
     """Report progress to whoever is streaming the graph (see run_chat_agent's on_event).
@@ -528,7 +533,7 @@ def result_evaluation_node(state: ChatAgentState) -> ChatAgentState:
         _emit("query_results", {
             "count": len(state['query_results']),
             "attempt": attempt,
-            "results": state['query_results'][:5],
+            "results": state['query_results'][:MAX_STREAMED_RESULT_ROWS],
         })
 
     except Exception as e:
@@ -582,7 +587,7 @@ def result_evaluation_node(state: ChatAgentState) -> ChatAgentState:
             markdown_table += "| " + " | ".join(["---"] * len(all_cols)) + " |\n"
             
             # Add data rows (limit to 50 for display)
-            for row in state['query_results'][:50]:
+            for row in state['query_results'][:MAX_STREAMED_RESULT_ROWS]:
                 csv_row = []
                 md_row = []
                 for col in all_cols:

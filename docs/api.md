@@ -201,7 +201,7 @@ Events, in the order they are sent:
 | `status` | `stage`, `message` | Progress text for display. Sent whenever the assistant moves to a new step (see the stages below), so it can appear several times and between the other events. |
 | `enhanced_query` | `query` | The request as the assistant interpreted it. Absent for general questions that need no database query. |
 | `sql_query` | `query`, `attempt` | Once per SQL attempt |
-| `query_results` | `count`, `attempt`, `results` | After an attempt that ran. `results` holds at most the first 5 rows. |
+| `query_results` | `count`, `attempt`, `results` | After an attempt that ran. `results` holds at most the first 50 rows (`MAX_STREAMED_RESULT_ROWS` in `backend/src/core/chat_agent.py`); `count` is the full row count. |
 | `retry_feedback` | `feedback`, `attempt` | After an attempt judged unsatisfactory. A second `sql_query` with `attempt: 2` follows. |
 | `thumbnail` | `file_id`, `file_name`, `file_type`, `thumbnail_url` | Once per result with a thumbnail, at most 10. `thumbnail_url` is a presigned URL that expires. |
 | `answer_start` | (empty) | The answer text follows |

@@ -76,6 +76,16 @@ class ChatAgentProgressTest(unittest.TestCase):
         self.assertEqual(events[4][1], {'count': 1, 'attempt': 1, 'results': [{'count': 205}]})
         self.assertEqual(result['final_answer'], 'There are 205 images.')
 
+    def test_query_results_event_carries_up_to_the_streamed_row_limit(self):
+        rows = [{'file_name': f'shot_{i}.blend'} for i in range(chat_agent.MAX_STREAMED_RESULT_ROWS + 10)]
+        _, events = self.run_agent(FakeBedrock(
+            router(), ['{"sql": "SELECT file_name FROM files"}'], [evaluation(True)],
+        ), rows=rows)
+        results_event = next(data for name, data in events if name == 'query_results')
+        self.assertEqual(results_event['count'], len(rows))
+        self.assertEqual(results_event['results'], rows[:chat_agent.MAX_STREAMED_RESULT_ROWS])
+        self.assertGreater(chat_agent.MAX_STREAMED_RESULT_ROWS, 5)
+
     def test_similarity_search_reports_embedding_stage(self):
         _, events = self.run_agent(FakeBedrock(
             router(needs_text_embedding=True), ['{"sql": "SELECT 1"}'], [evaluation(True)],

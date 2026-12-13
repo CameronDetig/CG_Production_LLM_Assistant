@@ -16,7 +16,8 @@ To run the API itself locally, see "Local server" in `backend/README.md`.
 ## Running
 
 ```sh
-# Backend (mocked). Needs boto3, python-jose[cryptography], requests, sqlglot, psycopg2-binary, fastapi and httpx.
+# Backend (mocked). Needs boto3, python-jose[cryptography], requests, sqlglot, psycopg2-binary, fastapi, httpx,
+# langgraph, langchain and pyyaml (the torch and sentence-transformers models are stubbed, so they can be skipped).
 python -m unittest discover -s tests/backend -p 'test_*.py'
 python tests/backend/test_warmup.py
 
