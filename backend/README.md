@@ -141,7 +141,7 @@ CHAT_ENABLED_MODELS=gpt-oss-120b,gpt-oss-20b,claude-haiku-4-5
 ### Local server
 
 ```bash
-pip install -r requirements.txt python-dotenv
+pip install -r requirements-dev.txt   # Python 3.11 or 3.12; see docs/testing.md
 cp .env.example .env
 # Edit .env with your credentials, then load it into the shell
 set -a; source .env; set +a

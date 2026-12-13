@@ -9,7 +9,7 @@ A Blender addon that provides an AI-powered chatbot interface for querying CG pr
 - **Viewport Capture**: Render your current 3D view and use it for similarity search
 - **Direct .blend Opening**: Download and open .blend files directly from query results
 - **Conversation Management**: Save and resume conversations
-- **Streaming Responses**: See SQL queries, results, and answers as they stream in
+- **Streaming Responses**: See progress and the answer as they stream in, with the interpreted question, SQL and result count kept in a collapsible details box
 
 ## Requirements
 
@@ -71,6 +71,8 @@ You can change these defaults in the addon preferences.
 1. Type your question in the message input field
 2. Click **Send Message** or press Enter
 
+The new reply is selected in the message list, and what the assistant is doing shows next to the Send button. The box below the list shows the whole selected message, keeping its paragraphs, lists and tables, wrapped to the sidebar's width (widen the sidebar for longer lines). For an answer, **How this answer was found** expands to show the interpreted question, any filters, each SQL attempt and the result count.
+
 Example queries:
 - "Find all 4K renders from Charge"
 - "Show me blend files with character rigs"
@@ -83,7 +85,7 @@ By default a query searches every show and every asset type. To narrow it:
 
 1. In the chat panel, expand **Filters** above the message input
 2. Tick the shows and asset types to search in. The number next to each is its file count
-3. Send your query as usual. The reply starts with a `[Searching only]` line listing what was applied
+3. Send your query as usual. **How this answer was found** under the reply has a "Searching only" line listing what was applied
 
 Ticks within one list are alternatives; the two lists combine. Leaving a list with nothing ticked does not limit it. The **X** button clears every tick, and the refresh button reloads the lists from the server (they also load when you log in).
 
@@ -102,11 +104,12 @@ Ticks within one list are alternatives; the two lists combine. Leaving a list wi
 
 ### Opening .blend Files
 
-When query results include .blend files:
+When query results include .blend files, the **Blend Files** panel appears just below the chat:
 
-1. Expand the **Blend Files** panel
-2. Select a file from the list
-3. Click **Open in Blender** to download and open it
+1. Select a file from the list
+2. Click **Open in Blender** to download and open it
+
+The panel lists the .blend files among the first 50 result rows the server sends with the answer.
 
 **Note**: If you have unsaved changes, you'll be prompted to save first.
 
@@ -126,8 +129,13 @@ When query results include .blend files:
 +-------------------------------+
 | > Chat                        |
 |   [Message history list]      |
-|   [Selected message preview]  |
+|   [Selected message, in full] |
+|     > How answer was found     |
+|   Model                       |
 |   > Filters (shows / types)   |
+|   [Message input field]       |
+|   (progress)                  |
+|   [Send Message]              |
 +-------------------------------+
 | > Blend Files (if results)    |
 |   [List of .blend files]      |
@@ -135,10 +143,6 @@ When query results include .blend files:
 +-------------------------------+
 | > Image for Query             |
 |   [Upload] [Capture VP]       |
-+-------------------------------+
-| > Send Message                |
-|   [Message input field]       |
-|   [Send Message]              |
 +-------------------------------+
 ```
 

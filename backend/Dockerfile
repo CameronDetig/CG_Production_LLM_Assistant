@@ -16,9 +16,11 @@ FROM public.ecr.aws/lambda/python:3.11 AS builder
 WORKDIR /install
 
 # Install huggingface_hub explicitly first to enable model downloading
-# This allows us to cache the model download layer even if requirements.txt changes
+# This allows us to cache the model download layer even if requirements.txt changes.
+# Use the version pinned in requirements.txt: pip --target keeps a package that is already
+# in /install, so any other version here is the one the image ships (transformers needs <1.0).
 RUN pip install --upgrade pip && \
-    pip install huggingface_hub --target /install --no-cache-dir
+    pip install huggingface_hub==0.36.2 --target /install --no-cache-dir
 
 # Pre-download HuggingFace models
 # This layer will now only invalidate if download_models.py changes

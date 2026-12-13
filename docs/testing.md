@@ -13,10 +13,21 @@ All tests live in the top-level `tests/` folder, in a subfolder per component. R
 
 To run the API itself locally, see "Local server" in `backend/README.md`.
 
+## Python environment
+
+Use one virtual environment at the repo root, on Python 3.11 (what the Lambda image runs) or 3.12. `torch==2.5.1+cpu` has no wheels for Python 3.13 or later, so a newer interpreter cannot install the requirements.
+
+```sh
+py -3.12 -m venv .venv            # Windows; elsewhere: python3.12 -m venv .venv
+.venv/Scripts/python -m pip install -r backend/requirements-dev.txt   # .venv/bin/python on macOS/Linux
+```
+
+`backend/requirements.txt` is what the container installs; `backend/requirements-dev.txt` adds the test-only packages (`httpx` for FastAPI's `TestClient`, `python-dotenv` for the integration scripts). CI installs `requirements-dev.txt` too. Every package is pinned with `==`, which `tests/backend/test_requirements.py` enforces, together with the `huggingface_hub` version the Dockerfile installs before the requirements. To upgrade a package, change its pin, rebuild the image and run the tests. A virtual environment cannot be moved: if the repo folder moves, delete `.venv` and create it again.
+
 ## Running
 
 ```sh
-# Backend (mocked). Needs boto3, python-jose[cryptography], requests, sqlglot, psycopg2-binary, fastapi and httpx.
+# Backend (mocked). Needs backend/requirements-dev.txt installed.
 python -m unittest discover -s tests/backend -p 'test_*.py'
 python tests/backend/test_warmup.py
 

@@ -43,7 +43,7 @@ Web UI → API Gateway → Lambda → Bedrock LLMs
 
 1. **AWS Account** - [Sign up here](https://aws.amazon.com/)
 2. **AWS CLI** - [Installation guide](https://aws.amazon.com/cli/)
-3. **Python 3.11+** - [Download](https://www.python.org/downloads/)
+3. **Python 3.11 or 3.12** - [Download](https://www.python.org/downloads/) (the pinned torch has no wheels for 3.13+)
 4. **Git** - [Download](https://git-scm.com/downloads)
 
 ### Required AWS Services Access
@@ -250,9 +250,9 @@ Lambda needs permissions to access Bedrock and RDS.
 ### 1. Clone Repository & Install Dependencies
 
 ```bash
+py -3.12 -m venv .venv   # at the repo root; see docs/testing.md
+.venv/Scripts/python -m pip install -r backend/requirements-dev.txt
 cd backend
-pip install -r requirements.txt
-pip install python-dotenv  # For local testing
 ```
 
 ### 2. Configure Environment

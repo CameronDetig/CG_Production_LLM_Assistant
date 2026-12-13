@@ -1,0 +1,4 @@
+# Local development and CI: everything the container runs, plus what the tests use.
+-r requirements.txt
+httpx==0.28.1
+python-dotenv==1.1.1

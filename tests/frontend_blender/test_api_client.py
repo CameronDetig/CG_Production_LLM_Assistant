@@ -16,7 +16,10 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'frontend_blender'))
 
 from api_client import APIClient  # noqa: E402
-from utils import format_progress, waiting_for_warmup_text, warmup_status_text  # noqa: E402
+from utils import (  # noqa: E402
+    answer_lines, display_answer, format_chat_response, format_progress, label_chars,
+    preview_text, response_details, waiting_for_warmup_text, warmup_status_text,
+)
 
 
 def fake_response(body, status=200):
@@ -177,25 +180,98 @@ class APIClientTest(unittest.TestCase):
             ('sql_query', {'query': 'SELECT 1', 'attempt': 1}),
         ])
 
-    def test_progress_text_shows_steps_and_current_stage(self):
+    def test_progress_text_shows_the_current_stage_until_the_answer_starts(self):
         events = [
             {'event': 'status', 'data': {'message': 'Analyzing your request'}},
             {'event': 'enhanced_query', 'data': {'query': 'Count images'}},
             {'event': 'status', 'data': {'message': 'Running the query'}},
         ]
-        text = format_progress(events)
-        self.assertIn('[Enhanced Query]: Count images', text)
-        self.assertTrue(text.endswith('Running the query...'))
-        self.assertNotIn('Analyzing', text)
+        self.assertEqual(format_progress(events), 'Running the query...')
+        self.assertIn('Rewritten question: Count images', response_details(events))
 
-    def test_progress_text_drops_the_stage_once_the_answer_streams(self):
+    def test_progress_text_is_the_answer_once_it_streams(self):
         events = [
             {'event': 'status', 'data': {'message': 'Writing the answer'}},
             {'event': 'answer_start', 'data': {}},
             {'event': 'answer_chunk', 'data': {'text': 'There are 205.'}},
         ]
-        self.assertTrue(format_progress(events).endswith('There are 205.'))
+        self.assertEqual(format_progress(events), 'There are 205.')
         self.assertEqual(format_progress([]), 'Thinking...')
+
+    def test_answer_and_details_are_kept_apart(self):
+        events = [
+            {'event': 'enhanced_query', 'data': {'query': 'Count blend files per show'}},
+            {'event': 'sql_query', 'data': {'query': 'SELECT 1', 'attempt': 1}},
+            {'event': 'sql_query', 'data': {'query': 'SELECT 2', 'attempt': 2}},
+            {'event': 'query_results', 'data': {'count': 16, 'results': [
+                {'file_name': 'rig.blend', 'file_path': 's3://b/rig.blend'},
+                {'file_name': 'shot.png'},
+            ]}},
+            {'event': 'answer_start', 'data': {}},
+            {'event': 'answer_chunk', 'data': {'text': '# Counts\n\n'}},
+            {'event': 'answer_chunk', 'data': {'text': '- sintel: 339'}},
+            {'event': 'done', 'data': {'conversation_id': 'c1'}},
+        ]
+        answer, blend_files, conversation_id = format_chat_response(events)
+        self.assertEqual(answer, '# Counts\n\n- sintel: 339')
+        self.assertEqual([f['name'] for f in blend_files], ['rig.blend'])
+        self.assertEqual(conversation_id, 'c1')
+
+        details = response_details(events)
+        self.assertNotIn('sintel', details)
+        self.assertIn('SQL query:\nSELECT 1', details)
+        self.assertIn('SQL query (attempt 2):\nSELECT 2', details)
+        self.assertTrue(details.endswith('Found 16 results'))
+
+
+class AnswerLayoutTest(unittest.TestCase):
+    """Turning markdown answers into Blender label lines."""
+
+    def texts(self, items):
+        return [(item['kind'], item.get('text'), item.get('indent')) for item in items]
+
+    def test_line_breaks_bullets_and_headings_are_kept(self):
+        items = answer_lines('# Blend **Files**\n\nIntro line.\n- one\n- two', 60)
+        self.assertEqual(self.texts(items), [
+            ('heading', 'Blend Files', 0),
+            ('blank', '', 0),
+            ('text', 'Intro line.', 0),
+            ('text', '• one', 0),
+            ('text', '• two', 0),
+        ])
+
+    def test_wrapped_bullet_lines_are_indented_under_the_text(self):
+        items = answer_lines('- alpha beta gamma delta', 16)
+        self.assertEqual(self.texts(items), [
+            ('text', '• alpha beta', 0),
+            ('text', 'gamma delta', 1),
+        ])
+
+    def test_a_table_that_fits_is_kept_as_rows_of_cells(self):
+        items = answer_lines('| Show | Files |\n|------|------|\n| sintel | 339 |', 60)
+        self.assertEqual(items, [{'kind': 'table', 'rows': [['Show', 'Files'], ['sintel', '339']]}])
+
+    def test_a_table_too_wide_becomes_one_line_per_row(self):
+        items = answer_lines('| Show | Files |\n|---|---|\n| caminandes_gran_dillama | 88 |', 20)
+        self.assertEqual([item['text'] for item in items], [
+            'Show · Files', 'caminandes_gran_dillama', '· 88',
+        ])
+
+    def test_long_paragraphs_wrap_to_the_width(self):
+        items = answer_lines('word ' * 30, 40)
+        self.assertGreater(len(items), 1)
+        self.assertTrue(all(len(item['text']) <= 40 for item in items))
+
+    def test_width_comes_from_the_sidebar_size(self):
+        self.assertGreater(label_chars(735), label_chars(300))
+        self.assertEqual(label_chars(735, 2.0), label_chars(367.5))
+        self.assertEqual(label_chars(10), 20)
+
+    def test_old_messages_drop_the_pipeline_steps(self):
+        old = '\n[SQL Query]:\nSELECT 1\n\n--- Answer ---\n# Hi\nThere'
+        self.assertEqual(display_answer(old), '# Hi\nThere')
+        self.assertEqual(preview_text(old), 'Hi There')
+        self.assertEqual(preview_text('**Bold** `code`'), 'Bold code')
 
     def test_connection_failure_is_reported_not_raised(self):
         client = APIClient('https://example.test')

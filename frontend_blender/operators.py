@@ -18,7 +18,7 @@ from .properties import set_model_catalog
 from .api_client import get_api_client, reset_api_client, APIClient
 from .utils import (
     image_to_base64, format_chat_response, format_progress, get_temp_image_path,
-    waiting_for_warmup_text, warmup_status_text,
+    response_details, waiting_for_warmup_text, warmup_status_text,
 )
 
 # True while a warm-up request is running. Kept here, not on the scene, so a .blend saved
@@ -279,7 +279,8 @@ class CG_OT_LoadConversation(Operator):
                         item = context.scene.cg_chat_history.add()
                         item.role = msg.get('role', 'user')
                         item.content = msg.get('content', '') or ''
-                    
+                    props.chat_history_index = max(0, len(context.scene.cg_chat_history) - 1)
+
                     props.current_conversation_id = self.conversation_id
                 
                 props.is_loading = False
@@ -637,7 +638,9 @@ class CG_OT_SendMessage(Operator):
         if not changed:
             return
         if len(context.scene.cg_chat_history) > 0:
-            context.scene.cg_chat_history[-1].content = format_progress(self._progress)
+            message = context.scene.cg_chat_history[-1]
+            message.content = format_progress(self._progress)
+            message.details = response_details(self._progress)
         for area in context.screen.areas if context.screen else []:
             if area.type == 'VIEW_3D':
                 area.tag_redraw()
@@ -673,14 +676,14 @@ class CG_OT_SendMessage(Operator):
                 if status == 'success' and result.success:
                     # Parse and process the response
                     events = result.data.get('events', [])
-                    final_text = result.data.get('text', '')
-                    
-                    # Extract blend files and conversation ID
-                    text, blend_files, conv_id = format_chat_response(events)
-                    
-                    # Update assistant message with final text
+
+                    # The answer goes in the message; the pipeline steps go in its Details box
+                    answer, blend_files, conv_id = format_chat_response(events)
+
                     if len(context.scene.cg_chat_history) > 0:
-                        context.scene.cg_chat_history[-1].content = final_text
+                        message = context.scene.cg_chat_history[-1]
+                        message.content = answer or "The assistant returned no answer."
+                        message.details = response_details(events)
                     
                     # Update conversation ID
                     if conv_id:
@@ -699,7 +702,9 @@ class CG_OT_SendMessage(Operator):
                 else:
                     error_msg = result.error if hasattr(result, 'error') else str(result)
                     if len(context.scene.cg_chat_history) > 0:
-                        context.scene.cg_chat_history[-1].content = f"Error: {error_msg}"
+                        message = context.scene.cg_chat_history[-1]
+                        message.content = f"Error: {error_msg}"
+                        message.details = response_details(self._progress)
                 
                 props.is_loading = False
                 props.loading_stage = ""
@@ -730,7 +735,9 @@ class CG_OT_SendMessage(Operator):
         assistant_msg = context.scene.cg_chat_history.add()
         assistant_msg.role = "assistant"
         assistant_msg.content = "Thinking..."
-        
+        # Show the new reply (and its progress) instead of whichever message was selected
+        props.chat_history_index = len(context.scene.cg_chat_history) - 1
+
         props.is_loading = True
         props.loading_stage = ""
         
