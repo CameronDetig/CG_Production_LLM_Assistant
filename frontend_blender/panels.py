@@ -7,7 +7,41 @@ import bpy
 from bpy.types import Panel, UIList
 import os
 
-from .utils import format_filter_name, truncate_text, wrap_text
+from .utils import (
+    answer_lines, display_answer, format_filter_name, label_chars, preview_text,
+    truncate_text, wrap_text,
+)
+
+
+def draw_answer(layout, text, width):
+    """Draw markdown-ish answer text as tightly spaced labels that keep its structure."""
+    col = layout.column(align=True)
+    for item in answer_lines(text, width):
+        kind = item['kind']
+        if kind == 'blank':
+            col.separator(factor=0.8)
+        elif kind == 'table':
+            rows = item['rows']
+            grid = col.grid_flow(row_major=True, columns=len(rows[0]), even_columns=False, align=True)
+            for cells in rows:
+                for cell in cells:
+                    grid.label(text=cell)
+        else:
+            row = col.row()
+            if item['indent']:
+                row.separator(factor=1.5 * item['indent'])
+            row.label(text=item['text'])
+
+
+def draw_plain(layout, text, width):
+    """Draw plain text (SQL, step descriptions) wrapped, keeping its line breaks."""
+    col = layout.column(align=True)
+    for paragraph in text.split('\n'):
+        if not paragraph.strip():
+            col.separator(factor=0.8)
+            continue
+        for line in wrap_text(paragraph, width):
+            col.label(text=line)
 
 
 # ============================================================================
@@ -28,9 +62,8 @@ class CG_UL_ChatHistory(UIList):
             else:
                 row.label(text="", icon='OUTLINER_OB_LIGHT')
             
-            # Message content (truncated)
-            content = truncate_text(item.content, 60)
-            row.label(text=content)
+            # First line of the message; Blender clips it to the list's width
+            row.label(text=truncate_text(preview_text(item.content), 200))
             
         elif self.layout_type == 'GRID':
             layout.alignment = 'CENTER'
@@ -212,17 +245,28 @@ class CG_PT_ChatPanel(Panel):
         if props.chat_history_index < len(context.scene.cg_chat_history):
             selected_msg = context.scene.cg_chat_history[props.chat_history_index]
             
+            is_user = selected_msg.role == 'user'
+            width = label_chars(context.region.width, context.preferences.system.ui_scale)
+
             msg_box = layout.box()
-            role_text = "You:" if selected_msg.role == 'user' else "Assistant:"
-            msg_box.label(text=role_text, icon='USER' if selected_msg.role == 'user' else 'OUTLINER_OB_LIGHT')
-            
-            # Wrap long content with wider width for sidebar
-            content_lines = wrap_text(selected_msg.content, 55)
-            for line in content_lines[:12]:  # Show more lines
-                msg_box.label(text=line)
-            if len(content_lines) > 12:
-                msg_box.label(text=f"... ({len(content_lines) - 12} more lines)")
-        
+            msg_box.label(text="You:" if is_user else "Assistant:",
+                          icon='USER' if is_user else 'OUTLINER_OB_LIGHT')
+            # The whole message: the sidebar scrolls, so nothing is cut off
+            draw_answer(msg_box, display_answer(selected_msg.content), width)
+
+            if not is_user and selected_msg.details:
+                details_box = msg_box.box()
+                toggle = details_box.row()
+                toggle.alignment = 'LEFT'
+                toggle.prop(
+                    selected_msg, "show_details",
+                    text="How this answer was found",
+                    icon='TRIA_DOWN' if selected_msg.show_details else 'TRIA_RIGHT',
+                    emboss=False
+                )
+                if selected_msg.show_details:
+                    draw_plain(details_box, selected_msg.details, width - 4)
+
         layout.separator()
         
         model_row = layout.row()
@@ -237,7 +281,11 @@ class CG_PT_ChatPanel(Panel):
         # Message input section (combined from InputPanel)
         layout.label(text="New Message:", icon='EDITMODE_HLT')
         layout.prop(props, "message_input", text="")
-        
+
+        # What the assistant is doing, next to where the question was sent
+        if props.is_loading:
+            layout.label(text=props.loading_stage or "Working...", icon='SORTTIME')
+
         # Send button
         row = layout.row()
         row.scale_y = 1.5
@@ -298,8 +346,8 @@ class CG_PT_BlendFilesPanel(Panel):
     bl_region_type = 'UI'
     bl_category = "CG Assistant"
     bl_parent_id = "CG_PT_MainPanel"
-    bl_options = {'DEFAULT_CLOSED'}
-    
+    # Open by default: it only appears when the last answer returned .blend files
+
     @classmethod
     def poll(cls, context):
         return len(context.scene.cg_blend_files) > 0
@@ -391,8 +439,8 @@ classes = [
     CG_PT_AuthPanel,
     CG_PT_ConversationsPanel,
     CG_PT_ChatPanel,
+    CG_PT_BlendFilesPanel,  # registered right after Chat so it is drawn just below it
     CG_PT_ImagePanel,
-    CG_PT_BlendFilesPanel,
 ]
 
 

@@ -41,8 +41,18 @@ class CG_ChatMessage(PropertyGroup):
     )
     content: StringProperty(
         name="Content",
-        description="Message content",
+        description="Message content (for the assistant, the answer only)",
         default=""
+    )
+    details: StringProperty(
+        name="Details",
+        description="How the assistant produced the answer: rewritten question, SQL, result count",
+        default=""
+    )
+    show_details: BoolProperty(
+        name="Show Details",
+        description="Show how the assistant produced this answer",
+        default=False
     )
 
 
