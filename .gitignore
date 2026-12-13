@@ -19,6 +19,7 @@ crash.log
 .claude/worktrees/
 .claude/projects/
 .codex/auth.json
+.codex/config.toml
 .codex/sessions/
 .cursor/mcp.json
 .agents/**/*.local.*
